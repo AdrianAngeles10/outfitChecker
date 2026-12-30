@@ -1,0 +1,104 @@
+/* Denim: a raw-indigo pocket with topstitching holds the one main action;
+   everything else is light wash and white woven labels. */
+:root {
+  --raw: #22345c;
+  --ink: #17213a;
+  --wash: #d5e0ee;
+  --faded: #a9bcd6;
+  --label: #ffffff;
+  --stitch: #eba04a;
+  --alert: #a3262a;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--wash); color: var(--ink); font: 400 1rem/1.45 "Familjen Grotesk Variable", sans-serif; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--stitch); outline-offset: 2px; }
+
+.studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 23rem;
+  grid-template-areas: "pocket pocket" "notice notice" "board list";
+  column-gap: 1.75rem;
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 0 1.5rem 3rem;
+}
+
+.pocket {
+  grid-area: pocket;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 1rem 2.25rem;
+  padding: 1.6rem 2rem 2rem;
+  background: var(--raw);
+  color: #fff;
+  border-radius: 0 0 1.75rem 1.75rem;
+}
+.pocket::after { /* topstitching */
+  content: "";
+  position: absolute;
+  inset: 0 .55rem .55rem;
+  border: 2px dashed var(--stitch);
+  border-top: 0;
+  border-radius: 0 0 1.3rem 1.3rem;
+  pointer-events: none;
+}
+h1 { font-size: 2rem; line-height: 1; font-weight: 700; letter-spacing: -.03em; max-width: 5em; }
+.pocket label { display: block; margin-bottom: .4rem; }
+.row { display: flex; gap: .6rem; }
+.row input { flex: 1; min-width: 0; height: 3rem; padding: 0 1rem; border: 0; border-radius: .4rem; background: #fff; color: var(--ink); }
+.row input::placeholder { color: #64718c; }
+.primary { height: 3rem; padding: 0 1.25rem; border: 0; border-radius: .4rem; background: var(--stitch); color: var(--ink); font-weight: 650; white-space: nowrap; }
+.primary:hover { background: #f4b163; }
+.quiet { height: 3rem; border: 0; background: none; text-decoration: underline; text-underline-offset: .25em; white-space: nowrap; }
+
+.notice { grid-area: notice; min-height: 1.75rem; padding-top: .5rem; color: var(--alert); font-weight: 600; }
+
+.board { grid-area: board; position: relative; width: 100%; max-width: min(46rem, max(24rem, calc((100vh - 12rem) * .818))); justify-self: center; align-self: start; background: #fff; }
+.canvas-fit { width: 100%; aspect-ratio: 900 / 1100; overflow: hidden; }
+.dropping .board { outline: 3px dashed var(--raw); outline-offset: 6px; }
+.empty { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: .5rem; padding: 2rem; text-align: center; pointer-events: none; }
+.empty p { text-wrap: balance; }
+.empty p:first-child { font-size: clamp(1.75rem, 4vw, 2.75rem); line-height: 1.05; font-weight: 700; letter-spacing: -.03em; max-width: 9em; }
+.empty p:last-child { max-width: 24em; color: #4c5a78; }
+
+aside { grid-area: list; }
+aside ul { list-style: none; padding: 0; }
+.tag { margin-bottom: .5rem; background: var(--label); border-left: 5px solid var(--faded); }
+.tag.selected { border-left-color: var(--stitch); }
+.tag.failed { padding: .8rem 1rem .9rem; border-left-color: var(--alert); }
+.tag.loading { padding: .8rem 1rem; animation: wait 1.2s ease-in-out infinite alternate; }
+@keyframes wait { to { opacity: .55; } }
+.summary { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto; gap: .8rem; align-items: center; width: 100%; padding: .6rem .9rem .6rem .6rem; border: 0; background: none; text-align: left; }
+.summary img { width: 3.25rem; height: 3.75rem; object-fit: contain; }
+.store { display: block; font-size: .875rem; color: #4c5a78; }
+.name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; line-height: 1.25; }
+.price { font-variant-numeric: tabular-nums; }
+.actions { display: flex; flex-wrap: wrap; gap: .4rem; padding: .2rem .9rem .9rem; }
+.failed .actions { padding: .7rem 0 0; }
+.actions button, .actions a { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 .7rem; border: 1px solid var(--faded); border-radius: .4rem; background: #fff; color: inherit; font-size: .9rem; text-decoration: none; }
+.actions button:hover:not(:disabled), .actions a:hover { border-color: var(--raw); background: #eef3f9; }
+.actions button:disabled { opacity: .45; cursor: default; }
+.edit { display: grid; grid-template-columns: 1fr 6.5rem; gap: .6rem; padding: .2rem .9rem .7rem; }
+.edit label { font-size: .875rem; }
+.edit input { display: block; width: 100%; height: 2.4rem; margin-top: .2rem; padding: 0 .6rem; border: 1px solid var(--faded); border-radius: .4rem; font-size: 1rem; }
+.total { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .2rem 1rem; padding: .9rem 0; }
+.sum { font-size: 1.6rem; font-weight: 700; letter-spacing: -.02em; text-align: right; font-variant-numeric: tabular-nums; }
+.note { grid-column: 1 / -1; font-size: .9rem; }
+.total .primary { grid-column: 1 / -1; margin-top: .6rem; }
+
+.studio.fresh { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pocket" "notice" "board" "list"; }
+
+@media (max-width: 56rem) {
+  .board { max-width: 46rem; }
+  .studio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pocket" "notice" "board" "list"; padding: 0 .75rem 2rem; }
+  .pocket { grid-template-columns: 1fr auto; align-items: center; padding: 1.1rem 1.25rem 1.6rem; gap: .5rem 1rem; }
+  .pocket form { grid-column: 1 / -1; grid-row: 2; }
+  h1 { max-width: none; font-size: 1.6rem; }
+  aside { margin-top: 1rem; }
+}
+@media (max-width: 30rem) { .row { flex-direction: column; } .row input { flex: none; } }
+@media (prefers-reduced-motion: reduce) { .tag.loading { animation: none; } }
