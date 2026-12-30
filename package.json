@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/copy-ort.mjs && next dev",
+    "build": "node scripts/copy-ort.mjs && next build",
     "start": "next start",
     "test": "vitest run",
     "check-links": "tsx scripts/check-links.ts"
@@ -16,6 +16,7 @@
     "ipaddr.js": "2.5.0",
     "konva": "10.14.0",
     "next": "16.5.3",
+    "onnxruntime-web": "1.31.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-konva": "19.3.2",
