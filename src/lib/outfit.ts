@@ -1,9 +1,13 @@
+import type { Kind } from "./kinds";
+
 export const STAGE = { width: 900, height: 1100 };
 
 export type OutfitItem = {
   id: string;
   name: string;
   store: string;
+  /** Missing on outfits saved before pieces had a kind. */
+  kind?: Kind;
   url: string | null;
   price: number | null;
   currency: string | null;
@@ -21,22 +25,27 @@ export type OutfitItem = {
   rotation: number;
 };
 
-type Slot = { x: number; y: number; w: number; h: number; words: RegExp };
-// First match wins, so "shirt dress" lands as a dress and "trouser belt" as an accessory.
-const SLOTS: Slot[] = [
-  { x: 740, y: 130, w: 210, h: 200, words: /\b(hat|cap|beanie|beret|scarf|sunglasses|belt|necklace|earrings?|gloves)\b/i },
-  { x: 730, y: 640, w: 270, h: 300, words: /\b(bag|tote|backpack|clutch|purse|crossbody)\b/i },
-  { x: 700, y: 950, w: 310, h: 230, words: /\b(shoes?|sneakers?|trainers?|boots?|loafers?|heels?|sandals?|flats|pumps|mules|clogs)\b/i },
-  { x: 330, y: 540, w: 480, h: 900, words: /\b(dress|jumpsuit|romper|playsuit|gown)\b/i },
-  { x: 330, y: 780, w: 400, h: 580, words: /\b(jeans?|trousers?|pants|chinos?|leggings|joggers|sweatpants|shorts|skirt|culottes)\b/i },
-  { x: 680, y: 350, w: 380, h: 480, words: /\b(jacket|coat|blazer|parka|cardigan|gilet|vest|trench|puffer|overshirt)\b/i },
-  { x: 310, y: 280, w: 420, h: 430, words: /\b(top|t-?shirt|tee|shirt|blouse|sweater|jumper|hoodie|sweatshirt|knit|polo|tank|cami|bodysuit)\b/i },
-];
+const WAIST = 490;
+type Slot = { x: number; w: number; h: number; y?: number; bottomAt?: number; topAt?: number };
+const SLOTS: Record<Kind, Slot> = {
+  hat: { x: 740, y: 130, w: 210, h: 200 },
+  bag: { x: 740, y: 690, w: 250, h: 280 },
+  shoes: { x: 710, y: 980, w: 290, h: 190 },
+  dress: { x: 330, y: 540, w: 480, h: 900 },
+  // Tops end and bottoms start at the waist, so they meet like a worn outfit.
+  top: { x: 330, w: 400, h: 430, bottomAt: WAIST + 20 },
+  bottom: { x: 330, w: 380, h: 600, topAt: WAIST - 10 },
+  skirt: { x: 330, w: 380, h: 520, topAt: WAIST - 10 },
+  jacket: { x: 690, y: 340, w: 380, h: 480 },
+  other: { x: 450, y: 550, w: 380, h: 480 },
+};
 
-export function placeItem(name: string, aspect: number, count: number) {
-  const slot = SLOTS.find((s) => s.words.test(name)) ??
-    { x: 300 + (count % 3) * 150, y: 320 + (count % 4) * 150, w: 340, h: 400 };
-  return { x: slot.x, y: slot.y, width: Math.min(slot.w, slot.h / aspect), rotation: 0 };
+export function placeItem(kind: Kind, aspect: number) {
+  const s = SLOTS[kind];
+  const width = Math.min(s.w, s.h / aspect);
+  const half = (width * aspect) / 2;
+  const y = s.bottomAt !== undefined ? s.bottomAt - half : s.topAt !== undefined ? s.topAt + half : s.y!;
+  return { x: s.x, y, width, rotation: 0 };
 }
 
 export function totals(items: OutfitItem[]): { currency: string; sum: number }[] {

@@ -6,7 +6,8 @@ import { storeName } from "../src/lib/stores";
 
 async function main() {
   const text = existsSync("links.txt") ? readFileSync("links.txt", "utf8") : "";
-  const links = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+  const links = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
+    .map((l) => (/^https?:\/\//i.test(l) ? l : `https://${l}`)); // browsers often hide the https:// part
   if (!links.length) return console.log("Add product links to links.txt, one per line, then run this again.");
   const rows = [];
   for (const link of links) {

@@ -29,7 +29,7 @@ button { cursor: pointer; }
   grid-area: pocket;
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1.15fr) minmax(0, 1fr);
   align-items: end;
   gap: 1rem 2.25rem;
   padding: 1.6rem 2rem 2rem;
@@ -47,13 +47,15 @@ button { cursor: pointer; }
   pointer-events: none;
 }
 h1 { font-size: 2rem; line-height: 1; font-weight: 700; letter-spacing: -.03em; max-width: 5em; }
-.pocket label { display: block; margin-bottom: .4rem; }
+.pocket label, .add p { display: block; margin-bottom: .5rem; }
+.add p { max-width: 30em; }
 .row { display: flex; gap: .6rem; }
 .row input { flex: 1; min-width: 0; height: 3rem; padding: 0 1rem; border: 0; border-radius: .4rem; background: #fff; color: var(--ink); }
 .row input::placeholder { color: #64718c; }
 .primary { height: 3rem; padding: 0 1.25rem; border: 0; border-radius: .4rem; background: var(--stitch); color: var(--ink); font-weight: 650; white-space: nowrap; }
 .primary:hover { background: #f4b163; }
-.quiet { height: 3rem; border: 0; background: none; text-decoration: underline; text-underline-offset: .25em; white-space: nowrap; }
+.outline { height: 3rem; padding: 0 1.1rem; border: 1px solid var(--faded); border-radius: .4rem; background: none; white-space: nowrap; }
+.outline:hover { border-color: #fff; background: #2d4270; }
 
 .notice { grid-area: notice; min-height: 1.75rem; padding-top: .5rem; color: var(--alert); font-weight: 600; }
 
@@ -90,15 +92,35 @@ aside ul { list-style: none; padding: 0; }
 .note { grid-column: 1 / -1; font-size: .9rem; }
 .total .primary { grid-column: 1 / -1; margin-top: .6rem; }
 
+.picker { width: min(56rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); margin: auto; padding: 1.5rem; border: 0; border-radius: .75rem; color: var(--ink); background: #fff; }
+.picker[open] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2rem; align-items: center; }
+.picker::backdrop { background: rgb(23 33 58 / .6); }
+.photo { position: relative; justify-self: center; line-height: 0; user-select: none; }
+.photo img { max-width: 100%; max-height: min(34rem, 70dvh); }
+.photo.drawing { cursor: crosshair; touch-action: none; }
+.box { position: absolute; border: 2px dashed var(--stitch); box-shadow: 0 0 0 1px var(--raw), 0 0 0 100vmax rgb(23 33 58 / .45); clip-path: none; }
+.photo.drawing { overflow: hidden; }
+.choices { display: grid; gap: .8rem; align-content: center; }
+.choices h2 { font-size: 1.75rem; line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
+.choices button { min-height: 3rem; padding: 0 1rem; border: 1px solid var(--faded); border-radius: .4rem; background: #fff; }
+.choices button:hover:not(:disabled) { border-color: var(--raw); background: #eef3f9; }
+.choices .primary { border: 0; background: var(--stitch); }
+.choices .primary:hover:not(:disabled) { background: #f4b163; }
+.choices button:disabled { opacity: .5; cursor: default; }
+.choices .plain { justify-self: start; padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: .25em; }
+.choices .plain:hover { background: none; }
+.kinds { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+
 .studio.fresh { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pocket" "notice" "board" "list"; }
 
 @media (max-width: 56rem) {
   .board { max-width: 46rem; }
   .studio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "pocket" "notice" "board" "list"; padding: 0 .75rem 2rem; }
-  .pocket { grid-template-columns: 1fr auto; align-items: center; padding: 1.1rem 1.25rem 1.6rem; gap: .5rem 1rem; }
-  .pocket form { grid-column: 1 / -1; grid-row: 2; }
+  .picker[open] { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .photo img { max-height: 38dvh; }
+  .pocket { grid-template-columns: minmax(0, 1fr); align-items: center; padding: 1.1rem 1.25rem 1.6rem; gap: .5rem 1rem; }
   h1 { max-width: none; font-size: 1.6rem; }
   aside { margin-top: 1rem; }
 }
-@media (max-width: 30rem) { .row { flex-direction: column; } .row input { flex: none; } }
+@media (max-width: 30rem) { .add .row button { flex: 1; } }
 @media (prefers-reduced-motion: reduce) { .tag.loading { animation: none; } }

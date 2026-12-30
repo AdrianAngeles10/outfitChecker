@@ -4,22 +4,32 @@ import type Konva from "konva";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, explain, fetchPhoto, fetchProduct } from "@/lib/api";
+import { guessKind, KINDS, type Kind } from "@/lib/kinds";
 import { findLinks, money, placeItem, STAGE, totals, type OutfitItem } from "@/lib/outfit";
-import { readPhoto } from "@/lib/photo";
+import { cutPiece, loadImage, openPhoto, type Box } from "@/lib/photo";
+import { watchDownload } from "@/lib/segment";
 import { storeName } from "@/lib/stores";
 import type { ErrorCode } from "@/lib/types";
+import PiecePicker from "./PiecePicker";
 
 const OutfitCanvas = dynamic(() => import("./OutfitCanvas"), { ssr: false });
 const SAVE_KEY = "outfit-v1";
 const PARALLEL = 3;
 
 type Pending = { id: string; url: string; store: string; error: string | null };
+type Facts = Pick<OutfitItem, "name" | "store" | "url" | "price" | "currency" | "photos">;
+/** A photo waiting for the person to say which piece they want from it. */
+type Waiting = { id: string; src: string; facts: Facts; replaces: string | null };
+type Cutting = { id: string; noun: string };
 const newId = () => "g" + Math.random().toString(36).slice(2, 11);
 const safeStore = (url: string) => { try { return storeName(url); } catch { return "This site"; } };
 
 export default function Studio() {
   const [items, setItems] = useState<OutfitItem[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
+  const [waiting, setWaiting] = useState<Waiting[]>([]);
+  const [cutting, setCutting] = useState<Cutting[]>([]);
+  const [download, setDownload] = useState<number | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
@@ -42,6 +52,11 @@ export default function Studio() {
   }, []);
 
   useEffect(() => {
+    watchDownload((v) => setDownload(v < 1 ? v : null));
+    return () => watchDownload(null);
+  }, []);
+
+  useEffect(() => {
     if (!ready) return;
     const t = setTimeout(() => {
       set(SAVE_KEY, items).catch(() => setNotice("This browser isn't saving your outfit. Download it before you leave."));
@@ -53,29 +68,51 @@ export default function Studio() {
     setItems((all) => all.map((i) => (i.id === id ? { ...i, ...p } : i)));
   }, []);
 
-  const addItem = useCallback(async (blob: Blob, info: Pick<OutfitItem, "name" | "store" | "url" | "price" | "currency" | "photos">) => {
-    const p = await readPhoto(blob).catch(() => { throw new ApiError("bad_image"); });
-    const aspect = p.cutout ? p.cutoutAspect : p.originalAspect;
-    const id = newId();
-    setItems((all) => [...all, {
-      ...info, id, photoIndex: 0, priceIsManual: info.price === null,
-      original: p.original, cutout: p.cutout, useCutout: !!p.cutout, aspect,
-      ...placeItem(info.name, aspect, all.length),
-    }]);
-    setSelected(id);
+  /** Cuts a piece out, then adds it or updates the item it came from. */
+  const cut = useCallback(async (w: Waiting, kind: Kind, box: Box | null, extra: Partial<OutfitItem> = {}) => {
+    const job = { id: newId(), noun: KINDS[kind].noun };
+    setCutting((all) => [...all, job]);
+    try {
+      const piece = await cutPiece(w.src, kind, box);
+      const { facts } = w;
+      const look = { kind, original: w.src, cutout: piece.cutout, useCutout: !!piece.cutout, aspect: piece.aspect };
+      if (w.replaces) {
+        const id = w.replaces;
+        setItems((all) => all.map((i) => (i.id === id ? { ...i, ...look, ...extra, ...(i.kind === kind ? {} : placeItem(kind, piece.aspect)) } : i)));
+      } else {
+        const name = facts.name || KINDS[kind].noun[0].toUpperCase() + KINDS[kind].noun.slice(1);
+        const id = newId();
+        setItems((all) => [...all, { ...facts, ...look, ...extra, id, name, photoIndex: 0, priceIsManual: facts.price === null, ...placeItem(kind, piece.aspect) }]);
+        setSelected(id);
+      }
+      setNotice(piece.found ? "" : `Couldn't find the ${KINDS[kind].noun} in that photo, so nothing was cropped to it. Select the item and use "Change crop" to draw a box.`);
+    } catch {
+      setNotice("The cutout tool couldn't start. Check your connection, then try again.");
+      if (!w.replaces) setWaiting((all) => [w, ...all]);
+    } finally {
+      setCutting((all) => all.filter((x) => x.id !== job.id));
+    }
   }, []);
+
+  const addPhoto = useCallback(async (blob: Blob, facts: Facts) => {
+    const src = await openPhoto(blob).catch(() => { throw new ApiError("bad_image"); });
+    const w: Waiting = { id: newId(), src, facts, replaces: null };
+    const guess = facts.photos.length ? guessKind(facts.name) : null; // a store told us the name
+    if (guess) await cut(w, guess, null);
+    else setWaiting((all) => [...all, w]);
+  }, [cut]);
 
   const load = useCallback(async (p: Pending) => {
     try {
       const product = await fetchProduct(p.url);
       const { photos, ...facts } = product;
-      await addItem(await fetchPhoto(photos[0]), { ...facts, photos });
+      await addPhoto(await fetchPhoto(photos[0]), { ...facts, photos });
       setPending((all) => all.filter((x) => x.id !== p.id));
     } catch (e) {
       const code: ErrorCode = e instanceof ApiError ? e.code : "unreachable";
       setPending((all) => all.map((x) => (x.id === p.id ? { ...x, error: explain(code, p.store) } : x)));
     }
-  }, [addItem]);
+  }, [addPhoto]);
 
   const addLinks = useCallback(async (text: string) => {
     const links = findLinks(text);
@@ -97,8 +134,8 @@ export default function Studio() {
     for (const f of files) {
       try {
         if (!f.type.startsWith("image/")) throw new Error();
-        await addItem(f, {
-          name: from ? `${from.store} item` : "Your photo",
+        await addPhoto(f, {
+          name: "",
           store: from?.store ?? "Added by you", url: from?.url ?? null, price: null, currency: null, photos: [],
         });
         if (from) setPending((all) => all.filter((x) => x.id !== from.id));
@@ -106,7 +143,20 @@ export default function Studio() {
         setNotice(`Couldn't open ${f.name || "that picture"}. Use a JPG, PNG or WebP.`);
       }
     }
-  }, [addItem]);
+  }, [addPhoto]);
+
+  /** Phones have no Ctrl+V, so the button reads the clipboard itself. */
+  const pasteFor = async (from: Pending | null) => {
+    try {
+      for (const entry of await navigator.clipboard.read()) {
+        const type = entry.types.find((t) => t.startsWith("image/"));
+        if (type) return void addFiles([new File([await entry.getType(type)], "photo", { type })], from);
+      }
+      setNotice("No photo copied yet. On the store's page, right-click or hold the photo, choose Copy image, then come back.");
+    } catch {
+      setNotice("This browser won't let the button read copied photos. Press Ctrl+V instead, or upload the photo.");
+    }
+  };
 
   const remove = useCallback((id: string) => {
     setItems((all) => all.filter((i) => i.id !== id));
@@ -116,6 +166,7 @@ export default function Studio() {
   useEffect(() => {
     const typing = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest("input, textarea");
     const onPaste = (e: ClipboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
       if (files.length) { e.preventDefault(); void addFiles(files); }
       else if (!typing(e.target)) void addLinks(e.clipboardData?.getData("text") ?? "");
@@ -157,10 +208,8 @@ export default function Studio() {
         photos = (await fetchProduct(item.url)).photos;
         blob = await fetchPhoto(photos[index % photos.length]);
       }
-      const p = await readPhoto(blob!);
-      const useCutout = !!p.cutout;
-      change(item.id, { photos, photoIndex: index % photos.length, original: p.original, cutout: p.cutout, useCutout, aspect: useCutout ? p.cutoutAspect : p.originalAspect });
-      setNotice("");
+      const src = await openPhoto(blob!);
+      await cut({ id: newId(), src, facts: item, replaces: item.id }, item.kind ?? "other", null, { photos, photoIndex: index % photos.length });
     } catch {
       setNotice(`Couldn't load another photo from ${item.store}.`);
     }
@@ -168,13 +217,11 @@ export default function Studio() {
 
   const toggleCutout = async (item: OutfitItem) => {
     const useCutout = !item.useCutout;
-    const img = new Image();
-    img.src = useCutout ? item.cutout! : item.original;
-    await img.decode();
+    const img = await loadImage(useCutout ? item.cutout! : item.original);
     change(item.id, { useCutout, aspect: img.naturalHeight / img.naturalWidth });
   };
 
-  const download = async () => {
+  const savePicture = async () => {
     const stage = stageRef.current;
     if (!stage) return;
     const handles = stage.findOne(".handles");
@@ -195,21 +242,27 @@ export default function Studio() {
 
   return (
     <main
-      className={`studio${dropping ? " dropping" : ""}${items.length || pending.length ? "" : " fresh"}`}
+      className={`studio${dropping ? " dropping" : ""}${items.length || pending.length || cutting.length ? "" : " fresh"}`}
       onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setDropping(false); }}
       onDrop={(e) => { e.preventDefault(); setDropping(false); void addFiles([...e.dataTransfer.files]); }}
     >
       <header className="pocket">
         <h1>Outfit Checker</h1>
-        <form onSubmit={async (e) => { e.preventDefault(); if (await addLinks(draft)) setDraft(""); }}>
-          <label htmlFor="link">Paste links to clothes from any store</label>
+        <div className="add">
+          <p>Copy a photo from any store, then paste it here. Pick the piece you want and the rest is cropped out.</p>
           <div className="row">
-            <input id="link" type="text" inputMode="url" autoComplete="off" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="https://www.zara.com/..." />
-            <button type="submit" className="primary">Add to outfit</button>
+            <button type="button" className="primary" onClick={() => pasteFor(null)}>Paste photo</button>
+            <button type="button" className="outline" onClick={() => pickFor(null)}>Upload photo</button>
+          </div>
+        </div>
+        <form onSubmit={async (e) => { e.preventDefault(); if (await addLinks(draft)) setDraft(""); }}>
+          <label htmlFor="link">Or try a product link. Many big stores block these.</label>
+          <div className="row">
+            <input id="link" type="text" inputMode="url" autoComplete="off" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="https://" />
+            <button type="submit" className="outline">Add link</button>
           </div>
         </form>
-        <button type="button" className="quiet" onClick={() => pickFor(null)}>Add a photo</button>
         <input ref={fileRef} type="file" accept="image/*" multiple hidden aria-label="Choose photos" onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = "";
@@ -224,7 +277,7 @@ export default function Studio() {
         {ready && !items.length && (
           <div className="empty">
             <p>Lay your outfit out here</p>
-            <p>Paste a link above, or drop in a photo of something you own.</p>
+            <p>Copy a photo from a store and press Ctrl+V, or drop a picture here.</p>
           </div>
         )}
       </section>
@@ -235,15 +288,22 @@ export default function Studio() {
             <p className="store">{p.store}</p>
             {p.error ? (
               <>
-                <p>{p.error} Save or screenshot the item&apos;s photo, then add it here.</p>
+                <p>{p.error} Copy the item&apos;s photo from the page, then paste it here.</p>
                 <div className="actions">
-                  <button type="button" onClick={() => pickFor(p)}>Add its photo</button>
+                  <button type="button" onClick={() => pasteFor(p)}>Paste its photo</button>
+                  <button type="button" onClick={() => pickFor(p)}>Upload its photo</button>
                   <a href={p.url} target="_blank" rel="noopener noreferrer">Open page</a>
                   <button type="button" onClick={() => { setPending((all) => all.map((x) => (x.id === p.id ? { ...x, error: null } : x))); void load(p); }}>Try again</button>
                   <button type="button" onClick={() => setPending((all) => all.filter((x) => x.id !== p.id))}>Dismiss</button>
                 </div>
               </>
             ) : <p>Getting this item</p>}
+          </div>
+        ))}
+
+        {cutting.map((c) => (
+          <div key={c.id} className="tag loading">
+            <p>{download === null ? `Cutting out the ${c.noun}` : `Getting the cutout tool, first time only: ${Math.round(download * 100)}%`}</p>
           </div>
         ))}
 
@@ -267,6 +327,7 @@ export default function Studio() {
                     <button type="button" disabled={n === 0} onClick={() => restack(i.id, 1)}>Bring forward</button>
                     <button type="button" disabled={n === front.length - 1} onClick={() => restack(i.id, -1)}>Send back</button>
                     {i.photos.length > 1 && <button type="button" onClick={() => nextPhoto(i)}>Next photo ({i.photoIndex + 1} of {i.photos.length})</button>}
+                    <button type="button" onClick={() => setWaiting((all) => [...all, { id: newId(), src: i.original, facts: i, replaces: i.id }])}>Change crop</button>
                     {i.cutout && <button type="button" onClick={() => toggleCutout(i)}>{i.useCutout ? "Show background" : "Hide background"}</button>}
                     {i.url && <a href={i.url} target="_blank" rel="noopener noreferrer">Open in store</a>}
                     <button type="button" onClick={() => remove(i.id)}>Remove</button>
@@ -282,10 +343,19 @@ export default function Studio() {
             <p>Total</p>
             <p className="sum">{sums.length ? sums.map((s) => money(s.sum, s.currency)).join(" + ") : "No prices yet"}</p>
             {unpriced > 0 && sums.length > 0 && <p className="note">Not counting {unpriced} {unpriced === 1 ? "item" : "items"} without a price</p>}
-            <button type="button" className="primary" onClick={download}>Download picture</button>
+            <button type="button" className="primary" onClick={savePicture}>Download picture</button>
           </div>
         )}
       </aside>
+
+      {waiting[0] && (
+        <PiecePicker
+          key={waiting[0].id}
+          src={waiting[0].src}
+          onPick={(kind, box) => { const w = waiting[0]; setWaiting((all) => all.slice(1)); void cut(w, kind, box); }}
+          onCancel={() => setWaiting((all) => all.slice(1))}
+        />
+      )}
     </main>
   );
 }

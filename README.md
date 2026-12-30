@@ -1,6 +1,7 @@
 # Outfit Checker
 
-Paste links to clothes from different stores and see them together as one outfit.
+Paste photos of clothes from different stores, pick the piece you want from each,
+and see them together as one outfit.
 
 ## Run it
 Needs Node.js 22 (nodejs.org) and npm 11.10 or newer.
@@ -26,7 +27,10 @@ npm run check-links
 - `src/lib/server/getProduct.ts`: turns a link into a product. Add a paid API or affiliate feed here.
 - `src/lib/server/safeFetch.ts`: opens links without letting anyone reach private networks.
 - `src/lib/server/cache.ts`: remembers products in memory. Swap for Supabase in version 2.
-- `src/lib/cutout.ts`: removes plain studio backgrounds, with no outside library.
+- `src/lib/photo.ts`: cuts one piece out of a photo.
+- `public/garment-worker.mjs`: runs the clothing model in the browser. Photos are not uploaded.
+- `public/models/`: the model, where it came from and its license.
+- `src/lib/cutout.ts`: removes plain backgrounds, for shoes, bags and hats.
 - `src/components/`: the canvas and item list.
 
 `npm test` runs the tests.
